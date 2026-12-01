@@ -2,9 +2,11 @@
 
 ## Estado actual
 
-Solución en desarrollo sobre .NET 10. Incluye una API de tareas, una interfaz Blazor Server y un servicio separado de identidad. El flujo de registro e inicio de sesión está conectado a la interfaz y usa JWT.
+Solución en desarrollo sobre .NET 10. Incluye una API de tareas, una interfaz Blazor Server y un servicio separado de identidad. Identity permite registrar e iniciar sesión con JWT; Web contiene la API protegida y las páginas de autenticación.
 
-### Proyectos
+Se añadió una primera página de Dashboard con tarjetas de métricas y una barra de progreso. Es por ahora una maqueta visual: usa un modelo inicializado localmente y todavía no obtiene datos de tareas.
+
+## Proyectos
 
 | Proyecto | Responsabilidad |
 | --- | --- |
@@ -19,52 +21,61 @@ Solución en desarrollo sobre .NET 10. Incluye una API de tareas, una interfaz B
 
 ## Funcionalidad implementada
 
-### Tareas
+### Tareas y persistencia
 
-- Crear, consultar, actualizar y eliminar tareas.
-- Filtrar las operaciones por el identificador del usuario autenticado.
-- Persistir tareas, comparticiones y tareas programadas con EF Core y SQL Server.
-- Usar repositorio, `UnitOfWork` y servicios de Application.
+- API para crear, consultar, actualizar y eliminar tareas.
+- Operaciones de tareas filtradas por el identificador del usuario autenticado.
+- Persistencia de tareas, comparticiones y tareas programadas con EF Core y SQL Server.
+- Repositorio, `UnitOfWork`, servicios de Application y DTOs para tareas.
 
 ### Identidad e interfaz
 
-- Registrar usuarios e iniciar sesión mediante `POST /api/auth/register` y `POST /api/auth/login`.
-- Guardar contraseñas usando `IPasswordHasher` y validar los datos de registro.
-- Emitir JWT con claims de identificador, nombre y correo.
-- Validar JWT y proteger la API de tareas con `[Authorize]`.
-- Mostrar páginas Blazor de registro e inicio de sesión, estado de autenticación y menú para iniciar/cerrar sesión.
-- Compartir modelos de autenticación mediante `TaskManager.Contracts`.
-- Manejar errores de forma centralizada en el host de Identity.
+- Endpoints `POST /api/auth/register` y `POST /api/auth/login`.
+- Hash de contraseñas con `IPasswordHasher`, validación de registro y normalización de nombre/correo.
+- Emisión de JWT con claims de identificador, nombre y correo.
+- Validación de JWT y protección de la API de tareas con `[Authorize]`.
+- Páginas Blazor de registro e inicio de sesión, proveedor de estado de autenticación y menú de sesión.
+- Contratos de autenticación compartidos mediante `TaskManager.Contracts`.
+- Manejo centralizado de excepciones en el host de Identity.
+
+### Interfaz de Dashboard
+
+- Página con métricas para total, pendientes, en progreso, completadas y vencidas.
+- Indicador visual de porcentaje de tareas completadas.
+- Enlace visual para crear una tarea; aún no existe una página de tareas que complete ese flujo.
 
 ### Pruebas disponibles
 
-- Pruebas unitarias de normalización de nombre y correo, y de reglas de contraseña.
-- Pruebas de integración de Identity para registro correcto, inicio de sesión correcto y contraseña incorrecta.
-- Las pruebas de integración de Identity usan `WebApplicationFactory` y una base InMemory.
+- Pruebas unitarias para normalización de nombre/correo y reglas de contraseña.
+- Pruebas de integración de Identity para registro correcto, inicio de sesión correcto y contraseña incorrecta, usando `WebApplicationFactory` y una base InMemory.
 
 ## Limitaciones y pendientes conocidos
 
-- **La sesión del navegador no es persistente.** `TokenSession` guarda el token en memoria; al finalizar el circuito de Blazor o crear uno nuevo, el usuario puede perder la sesión.
-- **La interfaz aún no consume la API de tareas.** `IdentityApiClient` llama a Identity para registrar e iniciar sesión, pero no se observa una interfaz de tareas que envíe el bearer token a los endpoints protegidos.
-- **La clave JWT es de desarrollo y está en configuración versionada.** Debe sustituirse por secretos o variables de entorno para cada ambiente.
-- **El esquema de tareas conserva referencias antiguas a usuarios.** La migración inicial y el snapshot de `TaskManagerDbContext` incluyen `Users` y claves foráneas que ya no están en el modelo actual de Infrastructure.
-- **La API responde `200` con `null` en una consulta sin resultados.** `GET /api/tasks/{taskId}` debería devolver `404` cuando la tarea no existe.
-- **El manejo centralizado de excepciones está solo en Identity.** Web aún requiere respuestas de error consistentes para su API.
-- **La cobertura de pruebas es parcial.** No hay pruebas de autorización de tareas, aislamiento entre usuarios, persistencia de tareas ni del flujo de autenticación completo desde la interfaz.
-- No se ha implementado el cambio de estado por API, la compartición efectiva de tareas ni la ejecución de tareas programadas.
+- **Dashboard sin datos reales:** sus métricas se calculan desde un modelo local vacío; falta consultar tareas y calcular los totales a partir de la API o Application.
+- **Rutas duplicadas:** `Home.razor` y `Dashboard.razor` declaran la ruta `/`; hay que decidir cuál será la página inicial y asignar rutas distintas o retirar la página sobrante.
+- **Sesión no persistente:** `TokenSession` mantiene el JWT en memoria del circuito Blazor. Al terminar o recrear el circuito, el usuario puede perder la sesión.
+- **La interfaz aún no consume la API de tareas:** el cliente registrado llama a Identity, pero no hay un cliente de tareas que adjunte el bearer token para listar, crear o modificar tareas desde Blazor.
+- **Enlace de creación sin destino:** Dashboard muestra `/tasks/create`, pero no se encontró una página para esa ruta.
+- **Clave JWT de desarrollo versionada:** los archivos de configuración contienen una clave de ejemplo; debe usarse configuración segura por ambiente antes de desplegar.
+- **Migración de tareas heredada:** la migración inicial y el snapshot de `TaskManagerDbContext` aún contienen `Users` y relaciones que ya no forman parte del modelo actual de Infrastructure.
+- **Respuestas de tareas:** `GET /api/tasks/{taskId}` devuelve `200` con `null` cuando no encuentra la tarea; debe responder `404`.
+- **Errores y pruebas de Web:** el middleware centralizado está en Identity; faltan manejo HTTP coherente y pruebas de autorización, aislamiento por usuario y persistencia para Web.
+- Todavía no se expone el cambio de estado por API ni están implementadas la compartición efectiva y la ejecución de tareas programadas.
 
 ## Próximos pasos recomendados
 
-1. **Conectar Blazor con la API de tareas:** implementar llamadas autenticadas que adjunten el JWT y crear la experiencia para listar y administrar tareas.
-2. **Definir la duración y persistencia de sesión:** decidir cómo restaurar, expirar y cerrar sesión de forma coherente con Blazor Server.
-3. **Mover la clave JWT a configuración segura:** usar el mismo secreto, issuer y audience en Identity y Web mediante configuración por ambiente.
-4. **Alinear el esquema de tareas:** crear y revisar una migración que quite las referencias heredadas a `Users`; definir cómo actualizar bases existentes sin perder tareas.
-5. **Completar el contrato de la API:** devolver `404` desde `GetById` cuando no exista la tarea y estandarizar el manejo de errores HTTP en Web.
-6. **Ampliar las pruebas:** cubrir JWT, rutas protegidas, aislamiento de datos por usuario, persistencia y errores de API.
-7. **Completar las funciones de tareas:** agregar cambio de estado y después implementar compartición con aplicación de permisos.
-8. **Implementar tareas programadas** y determinar si requieren procesamiento en segundo plano y notificaciones.
-9. Priorizar perfil, preferencias, dashboards e internacionalización según las necesidades del producto.
+1. Resolver la ruta duplicada entre Home y Dashboard, y definir cuál será la pantalla inicial protegida.
+2. Conectar el Dashboard con datos reales; agregar un servicio/endpoint de resumen o derivar las métricas desde las tareas del usuario autenticado.
+3. Implementar las páginas y operaciones de tareas, empezando por listado y creación; adjuntar y validar el JWT en las llamadas protegidas.
+4. Definir persistencia y expiración de la sesión JWT de acuerdo con el modelo de seguridad de Blazor Server.
+5. Reemplazar la clave de ejemplo por secretos o variables de entorno compartidos entre Identity y Web.
+6. Alinear la migración y el snapshot de tareas con el modelo actual, y planear la actualización de bases existentes sin perder datos.
+7. Responder `404` en `GetById` cuando no exista una tarea y estandarizar los errores HTTP de Web.
+8. Ampliar las pruebas para JWT, autorización, datos por usuario, persistencia, Dashboard y flujos de interfaz.
+9. Agregar cambio de estado y luego compartición con aplicación de permisos.
+10. Implementar tareas programadas y decidir si requieren procesamiento de fondo y notificaciones.
+11. Priorizar perfil, preferencias e internacionalización según las necesidades del producto.
 
 ## Alcance futuro
 
-Compartición funcional, tareas programadas y notificaciones, perfil y preferencias, dashboards e internacionalización. OData y más microservicios pueden evaluarse cuando exista una necesidad concreta.
+Compartición funcional, procesamiento de tareas programadas y notificaciones, perfil y preferencias, y mejoras de Dashboard. OData o más microservicios pueden evaluarse cuando haya una necesidad concreta.
