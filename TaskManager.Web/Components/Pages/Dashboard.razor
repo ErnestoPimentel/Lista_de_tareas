@@ -1,0 +1,133 @@
+﻿@page "/"
+@attribute [Authorize]
+
+@using TaskManager.Web.Models.Dashboard
+
+<PageTitle>
+    Dashboard | TaskManager
+</PageTitle>
+
+<div class="dashboard">
+    <header class="dashboard-header">
+        <div>
+            <span class="dashboard-eyebrow">
+                RESUMEN GENERAL
+            </span>
+            <h1>
+                Dashboard
+            </h1>
+            <p>
+                Organiza tus actividades y mantén el control de tus tareas.
+            </p>
+        </div>
+        <a href="/tasks/create" class="dashboard-create-button"><span>+</span>Nueva tarea</a>
+    </header>
+    <section class="dashboard-stats">
+        <article class="dashboard-stat">
+            <div class="dashboard-stat__icon dashboard-stat__icon--total">
+                <span>
+                    ▦
+                </span>
+            </div>
+            <div>
+                <span>
+                    Total de tareas
+                </span>
+                <strong>
+                    @Summary.TotalTasks
+                </strong>
+            </div>
+        </article>
+        <article class="dashboard-stat">
+            <div class="dashboard-stat__icon dashboard-stat__icon--pending">
+                <span>
+                    ◷
+                </span>
+            </div>
+            <div>
+                <span>
+                    Pendientes
+                </span>
+                <strong>
+                    @Summary.PendingTasks
+                </strong>
+            </div>
+        </article>
+        <article class="dashboard-stat">
+            <div class="dashboard-stat__icon dashboard-stat__icon--progress">
+                <span>
+                    ↻
+                </span>
+            </div>
+            <div>
+                <span>
+                    En progreso
+                </span>
+                <strong>
+                    @Summary.InProgressTasks
+                </strong>
+            </div>
+        </article>
+        <article class="dashboard-stat">
+            <div class="dashboard-stat__icon dashboard-stat__icon--completed">
+                <span>
+                    ✓
+                </span>
+            </div>
+            <div>
+                <span>
+                    Completadas
+                </span>
+                <strong>
+                    @Summary.CompletedTasks
+                </strong>
+            </div>
+        </article>
+    </section>
+    <section class="dashboard-conten">
+        <article class="dashboard-panel dashboard-progress">
+            <div class="dashboard-panel__header">
+                <div>
+                    <h2>
+                        Progreso general
+                    </h2>
+                    <p>
+                        Estado de tus actividades
+                    </p>
+                </div>
+                <strong>
+                    @Summary.CompletionPercentage%
+                </strong>
+            </div>
+            <div class="dashboard-progress__track">
+                <div class="dashboard-progress__bar" style="width: @Summary.CompletionPercentage%"></div>
+            </div>
+            <div class="dashboard-progress__footer">
+                <span>
+                    @Summary.CompletedTasks tareas completadas
+                </span>
+                <span>
+                    @Summary.TotalTasks tareas en total
+                </span>
+            </div>
+        </article>
+        <article class="dashboard-panel dashboard-overdue">
+            <div>
+                <h2>
+                    Tareas vencidas
+                </h2>
+                <p>
+                    Actividades que requieren atención
+                </p>
+            </div>
+            <strong>
+                @Summary.OverdueTasks
+            </strong>
+        </article>
+    </section>
+</div>
+
+@code{
+    private DashboardSummaryModel Summary { get; set; } = new();
+}
+
