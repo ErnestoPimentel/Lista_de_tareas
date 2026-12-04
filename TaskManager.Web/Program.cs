@@ -2,9 +2,11 @@ using TaskManager.Infrastructure;
 using TaskManager.Web.Components;
 using TaskManager.Application;
 using TaskManager.Web.Services.Authentication;
+using TaskManager.Web.Services.Tasks;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -48,12 +50,21 @@ builder.Services.AddScoped<JwtAuthenticationStateProvider>();
 builder.Services.AddScoped<AuthenticationStateProvider>(
     provider => provider.GetRequiredService<JwtAuthenticationStateProvider>());
 builder.Services.AddScoped<AuthenticationSessionService>();
+
 builder.Services.AddHttpClient<IdentityApiClient>(client =>
 {
     var identiyUrl = builder.Configuration["Services:Identity"]
         ?? throw new InvalidOperationException("Identity service URL is not configured.");
     client.BaseAddress = new Uri(identiyUrl);
 });
+
+builder.Services.AddHttpClient<TasksApiClient>();
+
+//builder.Services.AddHttpClient<TasksApiClient>((serviceProvider, client) =>
+//{
+//    var navigationManager = serviceProvider.GetRequiredService<NavigationManager>();
+//    client.BaseAddress = new Uri(navigationManager.BaseUri);
+//});
 
 var app = builder.Build();
 

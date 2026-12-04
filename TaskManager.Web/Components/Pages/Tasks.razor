@@ -1,0 +1,238 @@
+﻿@page "/tasks"
+@attribute [Authorize]
+
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@using TaskManager.Application.DTOs.Tasks
+@using TaskManager.Web.Services.Tasks
+@using TaskStatus = TaskManager.Domain.Enums.TaskStatus
+@using TaskPriority = TaskManager.Domain.Enums.TaskPriority
+
+@inject TasksApiClient TasksApiClient
+
+<PageTitle>
+    Mis tareas | TaskManager
+</PageTitle>
+
+<div class="container py-4">
+    <header class="mb-4">
+        <p class="text-uppercase text-secondary fw-semibold small mb-1">
+            Organización personal
+        </p>
+        <h1 class="mb-2">
+            Mis tareas
+        </h1>
+        <p class="text-secondary mb-0">
+            Consulta tus actividades y encuentra rápidamente lo que necesitas.
+        </p>
+    </header>
+    <section class="row g-3 mb-4" aria-label="Buscar y filtrar tareas">
+        <div class="col-12 col-md-7">
+            <label for="task-search" class="form-label">
+                Buscar
+            </label>
+            <input id="task-search" class="form-control" type="search" placeholder="Buscar por titulo o descripción" @bind="SearchText" @bind:event="oninput" />
+        </div>
+        <div class="col-12 col-md-5">
+            <label for="task-status" class="form-label">
+                Estado
+            </label>
+            <select id="task-status" class="form-select" @bind="SelectedStatus">
+                <option value="all">Todos</option>
+                <option value="pending">Pendientes</option>
+                <option value="in-progress">En progreso</option>
+                <option value="completed">Completadas</option>
+                <option value="cancelled">Canceladas</option>
+            </select>
+        </div>
+    </section>
+
+    @if (_isLoading)
+    {
+        <div class="alert alert-info" role="status">
+            Cargando tus tareas...
+        </div>
+    }
+    else if (_sessionExpired)
+    {
+        <div class="alert alert-warning" role="alert">
+            Tu sesión venció.
+            <a href="/login" class="alert-link">Inicia sesión nuevamente.</a>
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(_errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">
+            @_errorMessage
+        </div>
+    }
+    else if(FilteredTasks.Length == 0)
+    {
+        <section class="border rounded-3 p-4 text-center">
+            @if(_tasks.Length == 0)
+            {
+                <h2 class="h5">
+                    Aún no tienes tareas
+                </h2>
+                <p class="text-secondary mb-0">
+                    Cuando creemos el formulario de tareas, podrás agregarlas desde aquí.
+                </p>
+            }
+            else
+            {
+                <h2 class="h5">No encontramos coincidencias</h2>
+                <p class="text-secondary mb-0">
+                    Prueba con otro texto o selecciona un estado distinto.
+                </p>
+            }
+        </section>
+    }
+    else
+    {
+        <p class="text-secondary">
+            Mostrando @FilteredTasks.Length @(FilteredTasks.Length == 1 ? "tarea" : "tareas")
+        </p>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Tareas</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col">Prioridad</th>
+                        <th scope="col">Vencimiento</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach(var task in FilteredTasks)
+                    {
+                        var isOverdue = task.DueDate.HasValue &&
+                            task.DueDate.Value < DateTime.UtcNow &&
+                            task.Status != TaskStatus.Completed &&
+                            task.Status != TaskStatus.Cancelled;
+
+                        <tr @key="task.Id">
+                            <td>
+                                <div class="fw-semibold">
+                                    @task.Title
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(task.Description))
+                                {
+                                    <div class="small text-secondary">
+                                        @task.Description
+                                    </div>
+                                }
+                            </td>
+                            <td>
+                                <span class="badge @GetStatusBadgeClass(task.Status)">
+                                    @GetStatusLabel(task.Status)
+                                </span>
+                            </td>
+                            <td>
+                                @GetPriorityLabel(task.Priority)
+                            </td>
+                            <td>
+                                @if(task.DueDate.HasValue)
+                                {
+                                    @if (isOverdue)
+                                    {
+                                        <span class="text-danger fw-semibold">
+                                            Vencida:
+                                        </span>
+                                    }
+                                    @task.DueDate.Value.ToLocalTime().ToString("dd MMM yyyy", CultureInfo.GetCultureInfo("es-MX"))
+                                }
+                                else
+                                {
+                                    <span class="text-secondary">
+                                        Sin fecha
+                                    </span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code{
+    private TaskResponse[] _tasks = Array.Empty<TaskResponse>();
+    private bool _isLoading = true;
+    private bool _sessionExpired;
+    private string? _errorMessage;
+
+    private string SearchText { get; set; } = string.Empty;
+    private string SelectedStatus { get; set; } = "all";
+
+    private TaskResponse[] FilteredTasks => _tasks
+        .Where(task => MatchesStatus(task.Status) && MatchesSearch(task))
+        .OrderBy(task => task.DueDate ?? DateTime.MaxValue)
+        .ToArray();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var tasks = await TasksApiClient.GetAllAsync();
+            _tasks = tasks.ToArray();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _sessionExpired = true;
+        }
+        catch (HttpRequestException)
+        {
+            _errorMessage = "No pudimos cargar tus tareas. Revisa la conexión e intentalo nuevamente.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private bool MatchesStatus(TaskStatus status) => SelectedStatus switch
+    {
+        "pending" => status == TaskStatus.Pending,
+        "in-progress" => status == TaskStatus.InProgress,
+        "completed" => status == TaskStatus.Completed,
+        "cancelled" => status == TaskStatus.Cancelled,
+        _ => true
+    };
+
+    private bool MatchesSearch(TaskResponse task)
+    {
+        if (string.IsNullOrWhiteSpace(SearchText))
+            return true;
+
+        return task.Title.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
+            (task.Description?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ?? false);
+    }
+
+    private static string GetStatusLabel(TaskStatus status) => status switch
+    {
+        TaskStatus.Pending => "Pendiente",
+        TaskStatus.InProgress => "En progreso",
+        TaskStatus.Completed => "Completada",
+        TaskStatus.Cancelled => "Cancelada",
+        _ => "Desconocido"
+    };
+
+    private static string GetStatusBadgeClass(TaskStatus status) => status switch
+    {
+        TaskStatus.Pending => "text-bg-warning",
+        TaskStatus.InProgress => "text-bg-primary",
+        TaskStatus.Completed => "text-bg-success",
+        TaskStatus.Cancelled => "text-bg-secondary",
+        _ => "text-bg-light"
+    };
+
+    private static string GetPriorityLabel(TaskPriority priority) => priority switch
+    {
+        TaskPriority.Low => "Baja",
+        TaskPriority.Medium => "Media",
+        TaskPriority.High => "Alta",
+        TaskPriority.Critical => "Crítica",
+        _ => "Desconocida"
+    };
+}
