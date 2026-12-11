@@ -1,0 +1,146 @@
+﻿@page "/tasks/create"
+@* @attribute [Authorize] *@
+
+@using Microsoft.AspNetCore.Components.Forms
+@using TaskManager.Application.DTOs.Tasks
+@using TaskManager.Domain.Enums
+@using TaskManager.Web.Models.Tasks
+@using TaskManager.Web.Services.Tasks
+
+@inject TasksApiClient TasksApiClient
+@inject NavigationManager Navigation
+
+<PageTitle>
+    Nueva tarea | TaskManager
+</PageTitle>
+
+<div class="container py-4">
+    <header>
+        <p class="text-uppercase text-secondary fw-semibold small mb-1">
+            Mis tareas
+        </p>
+        <h1 class="mb-2">
+            Crear tareas
+        </h1>
+        <p class="text-secondary">
+            Agrega una actividad y define cuándo quieres terminarla.
+        </p>
+    </header>
+    <div class="card shadow-sm">
+        <div class="card-body p-4">
+            <EditForm Model="Model" OnValidSubmit="HandleCreateAsync">
+                <DataAnnotationsValidator />
+                <div class="mb-3">
+                    <label for="task-title" class="form-label">
+                        Titulo
+                    </label>
+                    <InputText
+                        id="task-title"
+                        class="form-control"
+                        @bind-Value="Model.Title"
+                        maxlength="200"
+                        placeholder="Por ejemplo: Preparar el informe" />
+                    <ValidationMessage For="@(() => Model.Title)" />
+                </div>
+                <div class="mb-3">
+                    <label for="task-description" class="form-label">
+                        Descripción
+                    </label>
+                    <InputTextArea
+                        id="task-description"
+                        class="form-control"
+                        @bind-Value="Model.Description"
+                        maxlength="4000"
+                        rows="4"
+                        placeholder="Agrega detalles que te ayuden a completar la tarea." />
+                    <ValidationMessage For="@(() => Model.Description)" />
+                </div>
+                <div class="row g-3 mb-4">
+                    <div class="col-12 col-md-6">
+                        <label for="task-priority" class="form-label">
+                            Prioridad
+                        </label>
+                        <InputSelect id="task-priority" class="form-select" @bind-Value="Model.Priority">
+                            <option value="@TaskPriority.Low">Baja</option>
+                            <option value="@TaskPriority.Medium">Media</option>
+                            <option value="@TaskPriority.High">Alta</option>
+                            <option value="@TaskPriority.Critical">Critica</option>
+                        </InputSelect>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label for="task-due-date" class="form-label">
+                            Fecha de vencimiento
+                            <span class="text-secondary">
+                                (opcional)
+                            </span>
+                        </label>
+                        <InputDate
+                            id="task-due-date"
+                            class="form-control"
+                            @bind-Value="Model.DueDate" />
+                        <ValidationMessage For="@(() => Model.DueDate)" />
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+                {
+                    <div class="alert alert-danger" role="alert">
+                        @ErrorMessage
+                    </div>
+                }
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary" disabled="@IsSaving">
+                        @(IsSaving ? "Guardando..." : "Crear tarea")
+                    </button>
+                    <a href="/tasks" class="btn btn-outline-secondary">Cancelar</a>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code{
+    private TaskCreateFormModel Model { get; set; } = new();
+    private bool IsSaving { get; set; }
+    private string? ErrorMessage { get; set; }
+
+    private async Task HandleCreateAsync()
+    {
+        if (IsSaving)
+        {
+            return;
+        }
+
+        IsSaving = true;
+        ErrorMessage = null;
+
+        try
+        {
+            var request = new CreateTaskRequest(
+                Model.Title.Trim(),
+                string.IsNullOrWhiteSpace(Model.Description)
+                    ? null
+                    : Model.Description.Trim(),
+                Model.Priority,
+                Model.DueDate
+            );
+
+            await TasksApiClient.CreateAsync(request);
+
+            Navigation.NavigateTo("/tasks");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            ErrorMessage = "Tu sesión venció. Inicia sesión nuevamente para crear tareas.";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorMessage = "No pudimos guardar la tarea. Revisa la conexión e inténtalo nuevamente";
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+    }
+}

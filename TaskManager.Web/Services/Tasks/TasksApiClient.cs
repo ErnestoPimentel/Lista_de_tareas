@@ -20,36 +20,69 @@ public sealed class TasksApiClient
 
     public async Task<IReadOnlyCollection<TaskResponse>> GetAllAsync(CancellationToken cancellationToken = default)
     {
-        if(!_tokenSession.IsAuthenticated ||
-            string.IsNullOrWhiteSpace(_tokenSession.AccessToken))
-        {
-            throw new UnauthorizedAccessException("La sesión venció. Inicia sesión nuevamente.");
-        }
-
-        using var request = new HttpRequestMessage(HttpMethod.Get, "api/tasks");
-
-        request.Headers.Authorization = new AuthenticationHeaderValue(
-            "Bearer",
-            _tokenSession.AccessToken
-        );
+        using var request = CreateAuthenticatedRequest(HttpMethod.Get, "api/tasks");
 
         using var response = await _httpClient.SendAsync(
             request,
-            cancellationToken
-        );
-
-        if(response.StatusCode == HttpStatusCode.Unauthorized)
-        {
-            throw new UnauthorizedAccessException("La sesión venció. Inicia sesión nuevamente.");
-        }
-
+            cancellationToken);
+        EnsureAuthorizedResponse(response);
         response.EnsureSuccessStatusCode();
 
         var tasks = await response.Content
             .ReadFromJsonAsync<IReadOnlyCollection<TaskResponse>>(
-            cancellationToken: cancellationToken);
+                cancellationToken: cancellationToken);
 
         return tasks ?? Array.Empty<TaskResponse>();
+    }
 
+    public async Task<TaskResponse> CreateAsync(
+        CreateTaskRequest task,
+        CancellationToken cancellationToken = default)
+    {
+        using var request = CreateAuthenticatedRequest(
+            HttpMethod.Post,
+            "api/tasks");
+
+        request.Content = JsonContent.Create(task);
+
+        using var response = await _httpClient.SendAsync(
+            request,
+            cancellationToken);
+
+        EnsureAuthorizedResponse(response);
+
+        response.EnsureSuccessStatusCode();
+
+        var createdTask = await response.Content
+            .ReadFromJsonAsync<TaskResponse>(
+            cancellationToken: cancellationToken);
+
+        return createdTask ?? throw new InvalidOperationException("La API no devolvió la tarea creada");
+    }
+
+    private HttpRequestMessage CreateAuthenticatedRequest(
+        HttpMethod method,
+        string uri)
+    {
+        if(!_tokenSession.IsAuthenticated || string.IsNullOrWhiteSpace(_tokenSession.AccessToken))
+        {
+            throw new UnauthorizedAccessException("La sesión venció. Inicia sesión nuevamente");
+        }
+
+        var request = new HttpRequestMessage(method, uri);
+        request.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            _tokenSession.AccessToken);
+
+        return request;
+    }
+
+    private static void EnsureAuthorizedResponse(
+        HttpResponseMessage response)
+    {
+        if(response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            throw new UnauthorizedAccessException("La sesión venció. Inicia sesión nuevamente.");
+        }
     }
 }
